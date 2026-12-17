@@ -2,23 +2,35 @@
 const $ = id => document.getElementById(id);
 const identity = Array.from({length:256},(_,i)=>i);
 const configuredApi=window.IMAGE_WORKBENCH_CONFIG?.api;
-const state = {api:location.protocol === "file:" || configuredApi
-  ? (localStorage.getItem("image-api") || configuredApi || "http://127.0.0.1:8765") : location.origin,
+const connection=WorkbenchConnection.create(window.IMAGE_WORKBENCH_CONFIG||{});
+const state = {api:connection.api,
   session:null, source:null, candidate:null, b:0, c:0, revision:0, applied:-1,
   history:[], future:[], sourceVersion:0, manualCache:new Map([["0,0", identity]]), timer:null, uploading:false, exporting:false};
 let importRevision = 0;
 let editTransaction=null;
+let pendingAutomaticApi=null;
+function automaticApiChanged(api){
+  if(state.uploading||state.exporting){pendingAutomaticApi=api;return;}
+  if(state.api===api)return;
+  state.api=api;$("server-url").value=api;connect();
+  if(state.session)notice("服务地址已自动更新");
+  if(state.candidate&&state.applied!==state.revision)queueMicrotask(scheduleRender);
+}
 function error(message=""){ $("error-message").textContent=message; $("error").hidden=!message; }
 function notice(message=""){ $("notice").textContent=message; $("notice").hidden=!message; }
 async function request(path, options={}, api=state.api){
   let response;
   try { response=await fetch(api+path,options); }
-  catch { throw new Error("无法连接模型服务，请检查服务地址和网络后重试。"); }
+  catch { connection.refresh();throw new Error("无法连接模型服务，正在检查服务地址，请稍后重试。"); }
   if(!response.ok){ let detail; try{detail=(await response.json()).detail;}catch{}
     throw new Error(typeof detail==="string"?detail:`请求失败（${response.status}）`); }
   return response;
 }
 function setExports(){
+  if(!state.uploading&&!state.exporting&&pendingAutomaticApi){
+    const api=pendingAutomaticApi;pendingAutomaticApi=null;automaticApiChanged(api);
+  }
+  $("auto-server").setAttribute("aria-pressed",String(connection.mode==="auto"));
   const disabled=!state.session || !state.candidate || state.uploading || state.exporting || state.applied!==state.revision;
   $("download").disabled=$("download-tif").disabled=disabled; $("recipe").disabled=disabled;
   $("open-file").disabled=$("file-input").disabled=$("empty-upload").disabled=state.uploading||state.exporting;
@@ -340,10 +352,14 @@ $("server-form").addEventListener("submit",event=>{
   event.preventDefault();if(state.uploading || state.exporting){error("请等待当前操作完成后再切换服务。");return;}
   let url;try{url=new URL($("server-url").value);}catch{error("请输入完整的 HTTP 服务地址。");return;}
   if(!["http:","https:"].includes(url.protocol)){error("服务地址必须以 http:// 或 https:// 开头。");return;}
-  state.api=url.origin;localStorage.setItem("image-api",state.api);
+  state.api=connection.setManual(url.origin);pendingAutomaticApi=null;
   saveFolderEdit();
   state.session=null;state.source=null;state.candidate=null;state.history=[];state.future=[];state.manualCache=new Map([["0,0",identity]]);
   state.revision++;clearTimeout(state.timer);$("workspace").hidden=true;$("gallery").hidden=true;$("empty").hidden=false;notice();setExports();connect();
+});
+$("auto-server").addEventListener("click",async()=>{
+  await connection.useAutomatic();setExports();
+  if(!state.uploading&&!state.exporting){$("server-url").value=state.api;connect();}
 });
 $("file-input").addEventListener("change",event=>upload(event.target.files[0]));
 $("open-file").addEventListener("click",()=>$("file-input").click());
@@ -394,3 +410,4 @@ $("fit").addEventListener("click",()=>setView(false));$("native").addEventListen
 $("download").addEventListener("click",()=>download("png"));$("recipe").addEventListener("click",()=>download("recipe"));
 $("download-tif").addEventListener("click",()=>download("tif"));
 connect();
+connection.start(automaticApiChanged);

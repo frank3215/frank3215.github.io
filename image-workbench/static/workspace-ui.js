@@ -21,6 +21,8 @@ const iconPaths={
   "arrow-right":'<path d="M4 12h16m-6-6 6 6-6 6"/>'
 };
 Object.assign(iconPaths,{
+  "triangle-left":'<path d="m16 5-10 7 10 7Z" fill="currentColor" stroke="none"/>',
+  "triangle-right":'<path d="m8 5 10 7-10 7Z" fill="currentColor" stroke="none"/>',
   tree:'<path d="M5 3v15h5M5 7h5M5 12h5"/><rect x="11" y="4" width="9" height="5" rx="1"/><rect x="11" y="15" width="9" height="5" rx="1"/>',
   folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 8h18"/>',
   "arrow-left":'<path d="M20 12H4m6-6-6 6 6 6"/>',
@@ -33,10 +35,10 @@ Object.assign(iconPaths,{
   swap:'<path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4"/>'
 });
 const buttonCaptions={
-  "open-file":"导入图片","open-layers":"图层","server-settings-toggle":"服务设置","connect-server":"连接",
+  "open-file":"导入图片","open-layers":"图层","server-settings-toggle":"服务设置","connect-server":"连接","auto-server":"自动连接",
   "open-folder":"打开文件夹","folder-previous":"上一张","folder-next":"下一张",
   "choose-output-folder":"保存位置","use-downloads":"下载模式",
-  "toggle-folder-tree":"图片树","expand-folder-tree":"展开","collapse-folder-tree":"收起",
+  "toggle-folder-tree":"图片树","folder-tree-edge":"收起","expand-folder-tree":"展开","collapse-folder-tree":"收起",
   "dismiss-error":"关闭","empty-upload":"导入图片","choose-original":"使用原图","back-to-gallery":"选合图",
   "compare-toggle":"单双图","peek-original":"看原图","peek-base":"微调前","direct-adjust":"图上调亮",
   "zoom-out":"缩小","zoom-level":"缩放","zoom-in":"放大","fit":"适合窗口","native":"原像素",

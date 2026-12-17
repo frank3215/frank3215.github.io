@@ -7,6 +7,7 @@
   <title>图像亮度工作台</title>
   <link rel="stylesheet" href="./static/style.css">
   <script src="./static/deployment-config.js" defer></script>
+  <script src="./static/connection.js" defer></script>
   <script src="./static/app.js" defer></script>
   <script src="./static/workspace-ui.js" defer></script>
   <script src="./static/compositor.js" defer></script>
@@ -29,6 +30,7 @@
         <form id="server-form">
           <input id="server-url" type="url" aria-label="模型服务地址" required placeholder="http://127.0.0.1:8765">
           <button id="connect-server" type="submit" class="icon-button" data-icon="arrow-right" aria-label="连接" title="连接"></button>
+          <button id="auto-server" type="button" class="icon-button" data-icon="reset" aria-label="跟随自动更新的服务地址" title="自动连接"></button>
         </form>
       </details>
     </div>
@@ -36,12 +38,12 @@
   <main>
     <nav id="folder-toolbar" class="folder-toolbar" aria-label="文件夹图片" hidden>
       <div class="folder-navigation">
+        <button id="toggle-folder-tree" class="icon-button" data-icon="tree" aria-label="显示或隐藏图片树" title="显示或隐藏图片树" aria-expanded="true" aria-controls="folder-tree-pane"></button>
         <button id="folder-previous" class="icon-button" data-icon="arrow-left" aria-label="上一张图片" title="上一张图片，Alt + ←" disabled></button>
         <label class="folder-select-label"><span id="folder-progress" aria-live="polite">0 / 0</span><select id="folder-select" aria-label="文件夹中的图片"></select></label>
         <button id="folder-next" class="icon-button" data-icon="arrow-right" aria-label="下一张图片" title="下一张图片，Alt + →" disabled></button>
       </div>
       <div class="folder-output">
-          <button id="toggle-folder-tree" class="icon-button" data-icon="tree" aria-label="显示或隐藏图片树" title="显示或隐藏图片树" aria-expanded="true" aria-controls="folder-tree-pane"></button>
         <span id="folder-output-name" class="folder-output-name">浏览器下载</span>
         <button id="choose-output-folder" class="icon-button" data-icon="folder" aria-label="选择结果保存文件夹" title="选择结果保存文件夹"></button>
         <button id="use-downloads" class="icon-button" data-icon="download" aria-label="恢复浏览器下载" title="恢复浏览器下载" hidden></button>
@@ -50,6 +52,7 @@
     <div id="notice" class="sr-only" role="status" aria-live="polite" hidden></div>
     <div id="error" class="error" role="alert" hidden><span id="error-message"></span><button id="dismiss-error" class="icon-button" data-icon="close" aria-label="关闭错误提示"></button></div>
       <div id="folder-body" class="folder-body">
+      <div id="folder-tree-dock" class="folder-tree-dock" hidden>
       <aside id="folder-tree-pane" class="folder-tree-pane" aria-label="图片文件树" hidden>
         <div class="folder-tree-header"><span>图片树</span><div class="folder-tree-tools">
           <button id="expand-folder-tree" class="icon-button" data-icon="plus" aria-label="展开全部文件夹" title="展开全部文件夹"></button>
@@ -57,6 +60,8 @@
         </div></div>
         <ul id="folder-tree" class="folder-tree" role="tree" aria-label="本地图片树"></ul>
       </aside>
+      <button id="folder-tree-edge" class="folder-tree-edge" data-icon="triangle-left" data-caption="收起" aria-label="收起图片树" title="收起图片树" aria-expanded="true" aria-controls="folder-tree-pane"></button>
+      </div>
       <div class="workbench-body">
     <section id="empty" class="empty-state" aria-label="拖入图片，自动处理">
       <button id="empty-upload" class="empty-upload" data-icon="import" aria-label="拖入或选择图片" title="拖入或选择图片"></button>

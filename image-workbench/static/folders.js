@@ -1,11 +1,19 @@
 "use strict";
-const folderState={entries:[],index:-1,busy:false,output:null,treeOpen:true,treeRows:new Map(),
+const folderState={entries:[],index:-1,busy:false,output:null,treeOpen:readTreeOpen(),treeRows:new Map(),
   treeActive:null,statuses:readFolderStatuses()};
 const folderImagePattern=/\.(png|jpe?g|webp|tiff?)$/i;
 const folderCollator=new Intl.Collator("zh-CN",{numeric:true,sensitivity:"base"});
-const folderStatusLabels={pending:"未处理",processed:"已处理",merged:"已合图"};
+const folderStatusLabels={pending:"未处理",processed:"仅处理",merged:"已合图"};
 const folderStatusDetails={pending:"未处理",processed:"已处理，未参与合图",merged:"已处理，已参与合图"};
 
+function readTreeOpen(){
+  try{return localStorage.getItem("image-workbench-tree-open")!=="false";}catch{return true;}
+}
+function toggleFolderTree(){
+  folderState.treeOpen=!folderState.treeOpen;
+  try{localStorage.setItem("image-workbench-tree-open",String(folderState.treeOpen));}catch{}
+  refreshFolder();requestAnimationFrame(()=>layoutContext(ui.viewer));
+}
 function readFolderStatuses(){
   try{
     const saved=JSON.parse(localStorage.getItem("image-workbench-file-status")||"null");
@@ -112,10 +120,19 @@ function buildFolderTree(){
   $("folder-tree").querySelector("[role=treeitem]")?.setAttribute("tabindex","0");
 }
 function refreshFolderTree(busy){
-  const opened=!!folderState.entries.length&&folderState.treeOpen;
+  const available=!!folderState.entries.length,opened=available&&folderState.treeOpen;
+  $("folder-tree-dock").hidden=!available;
+  $("folder-tree-dock").classList.toggle("is-minimized",!opened);
   $("folder-tree-pane").hidden=!opened;
+  $("folder-body").classList.toggle("has-tree",available);
   $("folder-body").classList.toggle("tree-open",opened);
   $("toggle-folder-tree").setAttribute("aria-expanded",String(opened));
+  $("folder-tree-edge").setAttribute("aria-expanded",String(opened));
+  const edgeLabel=opened?"收起":"展开";
+  $("folder-tree-edge").dataset.caption=edgeLabel;
+  $("folder-tree-edge").title=edgeLabel+"图片树";
+  $("folder-tree-edge").setAttribute("aria-label",edgeLabel+"图片树");
+  paintIcon($("folder-tree-edge"),opened?"triangle-left":"triangle-right");
   $("folder-tree").setAttribute("aria-busy",String(busy));
   for(const [index,{item,row,badge}] of folderState.treeRows){
     const entry=folderState.entries[index],status=folderEntryStatus(entry),selected=index===folderState.index;
@@ -246,10 +263,11 @@ $("folder-previous").addEventListener("click",()=>selectFolderImage(folderState.
 $("folder-next").addEventListener("click",()=>selectFolderImage(folderState.index+1));
 $("choose-output-folder").addEventListener("click",chooseOutputFolder);
 $("use-downloads").addEventListener("click",()=>{folderState.output=null;refreshFolder();});
-$("toggle-folder-tree").addEventListener("click",()=>{folderState.treeOpen=!folderState.treeOpen;refreshFolder();});
+$("toggle-folder-tree").addEventListener("click",toggleFolderTree);
+$("folder-tree-edge").addEventListener("click",toggleFolderTree);
 for(const [id,expanded] of [["expand-folder-tree",true],["collapse-folder-tree",false]])
   $(id).addEventListener("click",()=>{
-    for(const item of $("folder-tree").querySelector("[data-tree-folder]"))setTreeExpanded(item,expanded);
+    for(const item of $("folder-tree").querySelectorAll("[data-tree-folder]"))setTreeExpanded(item,expanded);
   });
 $("folder-tree").addEventListener("keydown",event=>{
   const item=event.target.closest("[role=treeitem]");
