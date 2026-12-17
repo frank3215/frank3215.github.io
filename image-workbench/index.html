@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>图像亮度工作台</title>
+  <link rel="stylesheet" href="./static/style.css">
+  <script src="./static/deployment-config.js" defer></script>
+  <script src="./static/app.js" defer></script>
+  <script src="./static/workspace-ui.js" defer></script>
+  <script src="./static/compositor.js" defer></script>
+  <script src="./static/layers.js" defer></script>
+  <script src="./static/folders.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="document-tools">
+      <button id="open-file" class="icon-button import-button" data-icon="import" data-keys="Ctrl O" aria-label="导入图片" title="导入图片"></button>
+      <button id="open-folder" class="icon-button" data-icon="folder" aria-label="打开本地文件夹" title="打开本地文件夹"></button>
+      <button id="open-layers" class="icon-button" data-icon="layers" data-keys="L" aria-label="暂存图层与合成" title="暂存图层与合成" aria-expanded="false" aria-controls="layers-tray"></button>
+    </div>
+    <input id="file-input" class="sr-only" type="file" aria-label="导入图片" accept="image/png,image/jpeg,image/webp,image/tiff,.tif,.tiff" tabindex="-1">
+    <input id="folder-input" class="sr-only" type="file" aria-label="选择本地图片文件夹" webkitdirectory multiple tabindex="-1">
+    <div class="header-tools">
+      <div id="connection" class="connection" role="status" aria-label="连接中" title="连接中"></div>
+      <details class="server-settings">
+        <summary id="server-settings-toggle" data-icon="settings" aria-label="服务地址" title="服务地址"></summary>
+        <form id="server-form">
+          <input id="server-url" type="url" aria-label="模型服务地址" required placeholder="http://127.0.0.1:8765">
+          <button id="connect-server" type="submit" class="icon-button" data-icon="arrow-right" aria-label="连接" title="连接"></button>
+        </form>
+      </details>
+    </div>
+  </header>
+  <main>
+    <nav id="folder-toolbar" class="folder-toolbar" aria-label="文件夹图片" hidden>
+      <div class="folder-navigation">
+        <button id="folder-previous" class="icon-button" data-icon="arrow-left" aria-label="上一张图片" title="上一张图片，Alt + ←" disabled></button>
+        <label class="folder-select-label"><span id="folder-progress" aria-live="polite">0 / 0</span><select id="folder-select" aria-label="文件夹中的图片"></select></label>
+        <button id="folder-next" class="icon-button" data-icon="arrow-right" aria-label="下一张图片" title="下一张图片，Alt + →" disabled></button>
+      </div>
+      <div class="folder-output">
+          <button id="toggle-folder-tree" class="icon-button" data-icon="tree" aria-label="显示或隐藏图片树" title="显示或隐藏图片树" aria-expanded="true" aria-controls="folder-tree-pane"></button>
+        <span id="folder-output-name" class="folder-output-name">浏览器下载</span>
+        <button id="choose-output-folder" class="icon-button" data-icon="folder" aria-label="选择结果保存文件夹" title="选择结果保存文件夹"></button>
+        <button id="use-downloads" class="icon-button" data-icon="download" aria-label="恢复浏览器下载" title="恢复浏览器下载" hidden></button>
+      </div>
+    </nav>
+    <div id="notice" class="sr-only" role="status" aria-live="polite" hidden></div>
+    <div id="error" class="error" role="alert" hidden><span id="error-message"></span><button id="dismiss-error" class="icon-button" data-icon="close" aria-label="关闭错误提示"></button></div>
+      <div id="folder-body" class="folder-body">
+      <aside id="folder-tree-pane" class="folder-tree-pane" aria-label="图片文件树" hidden>
+        <div class="folder-tree-header"><span>图片树</span><div class="folder-tree-tools">
+          <button id="expand-folder-tree" class="icon-button" data-icon="plus" aria-label="展开全部文件夹" title="展开全部文件夹"></button>
+          <button id="collapse-folder-tree" class="icon-button" data-icon="minus" aria-label="收起全部文件夹" title="收起全部文件夹"></button>
+        </div></div>
+        <ul id="folder-tree" class="folder-tree" role="tree" aria-label="本地图片树"></ul>
+      </aside>
+      <div class="workbench-body">
+    <section id="empty" class="empty-state" aria-label="拖入图片，自动处理">
+      <button id="empty-upload" class="empty-upload" data-icon="import" aria-label="拖入或选择图片" title="拖入或选择图片"></button>
+    </section>
+    <section id="gallery" class="gallery-section" aria-label="选择合图" tabindex="-1" hidden>
+      <div class="gallery-tools"><button id="choose-original" class="icon-button" data-icon="image" data-keys="0" aria-label="从原图开始微调" title="从原图开始微调"></button></div>
+      <div id="large-candidates" class="large-candidates" role="group" aria-label="合图大图选择"></div>
+    </section>
+    <section id="workspace" class="workspace" aria-label="图像编辑工作台" hidden>
+      <div class="editor">
+        <div class="image-toolbar">
+          <button id="back-to-gallery" class="icon-button" data-icon="grid" data-keys="Esc" aria-label="返回合图选择" title="返回合图选择"></button>
+          <div class="view-controls" role="group" aria-label="查看比例">
+            <button id="compare-toggle" class="icon-button" data-icon="split" aria-label="切换单图或双图对照" title="切换单图或双图对照" aria-pressed="false"></button>
+            <button id="peek-original" class="icon-button" data-icon="eye" data-keys="Space" aria-label="对照原图" title="对照原图" aria-pressed="false"></button>
+            <button id="peek-base" class="icon-button" data-icon="before" data-keys="\" aria-label="对照微调前的合图" title="对照微调前的合图" aria-pressed="false"></button>
+            <button id="direct-adjust" class="icon-button" data-icon="sun" data-keys="B" aria-label="在图上调亮度" title="在图上调亮度，Shift 粗调，Alt 细调" aria-pressed="false"></button>
+            <span class="tool-divider" aria-hidden="true"></span>
+            <button id="zoom-out" class="icon-button" data-icon="minus" aria-label="缩小图像" title="缩小图像"></button>
+            <button id="zoom-level" class="zoom-level" aria-label="当前缩放比例，点击适合窗口" title="适合窗口"><span class="zoom-value">100%</span></button>
+            <button id="zoom-in" class="icon-button" data-icon="plus" aria-label="放大图像" title="放大图像"></button>
+            <button id="fit" class="icon-button active" data-icon="fit" data-keys="F" aria-label="适合窗口" title="适合窗口" aria-pressed="true"></button>
+            <button id="native" class="icon-button" aria-label="原像素 1:1" title="原像素 1:1" aria-pressed="false">1:1</button>
+          </div>
+        </div>
+        <div id="preview" class="preview single">
+          <figure class="original-figure" aria-label="原图"><span class="image-mark" data-icon="image" title="原图" aria-label="原图"></span><div class="viewport" id="original-viewport"><div class="canvas-surface"><canvas id="original-canvas" aria-label="原始图像" title="原图"></canvas></div></div></figure>
+          <figure aria-label="合图"><span id="selected-number" class="image-mark" aria-label="当前合图">1</span><div class="viewport" id="result-viewport"><div class="canvas-surface"><canvas id="result-canvas" aria-label="选中合图与微调后的结果"></canvas><canvas id="baseline-canvas" aria-hidden="true"></canvas><canvas id="peek-canvas" aria-hidden="true"></canvas></div></div></figure>
+        </div>
+        <span id="preview-status" class="sr-only" role="status" aria-live="polite"></span>
+        <div id="candidates" class="candidates" role="group" aria-label="切换合图"></div>
+      </div>
+      <aside class="adjustments" aria-label="微调工具">
+        <fieldset id="edit-controls" aria-label="亮度与对比度">
+          <div class="adjustment">
+            <div class="adjustment-label"><label for="brightness" data-icon="sun" data-caption="亮度" aria-label="亮度" title="亮度，双击恢复预测"></label><div class="value-control"><button id="brightness-minus" class="step-button" data-icon="minus" aria-label="降低亮度" title="降低亮度，Shift 每次 10" type="button"></button><input type="number" id="brightness-number" aria-label="亮度数值" data-scrub="b" title="拖动数字微调，Shift 粗调，Alt 细调" min="-150" max="150" step="1" value="0"><button id="brightness-plus" class="step-button" data-icon="plus" aria-label="提高亮度" title="提高亮度，Shift 每次 10" type="button"></button></div></div>
+            <div class="range-wrap"><input id="brightness" type="range" aria-label="亮度" min="-150" max="150" value="0" step="1"></div>
+          </div>
+          <div class="adjustment">
+            <div class="adjustment-label"><label for="contrast" data-icon="contrast" data-caption="对比度" aria-label="对比度" title="对比度，双击恢复预测"></label><div class="value-control"><button id="contrast-minus" class="step-button" data-icon="minus" aria-label="降低对比度" title="降低对比度，Shift 每次 10" type="button"></button><input type="number" id="contrast-number" aria-label="对比度数值" data-scrub="c" title="拖动数字微调，Shift 粗调，Alt 细调" min="-50" max="100" step="1" value="0"><button id="contrast-plus" class="step-button" data-icon="plus" aria-label="提高对比度" title="提高对比度，Shift 每次 10" type="button"></button></div></div>
+            <div class="range-wrap"><input id="contrast" type="range" aria-label="对比度" min="-50" max="100" value="0" step="1"></div>
+          </div>
+        </fieldset>
+        <div class="adjustment-actions">
+          <div class="edit-actions">
+            <button id="undo" class="icon-button" data-icon="undo" data-keys="Ctrl Z" aria-label="撤销上一步" title="撤销上一步" disabled></button>
+            <button id="redo" class="icon-button" data-icon="redo" data-keys="Ctrl Shift Z" aria-label="重做" title="重做" disabled></button>
+            <button id="reset" class="icon-button" data-icon="reset" aria-label="恢复模型预测参数" title="恢复模型预测参数"></button>
+          </div>
+          <div class="export-area">
+          <button id="download" class="icon-button primary" data-icon="download" data-keys="Ctrl S" aria-label="下载结果 PNG" title="下载结果 PNG"></button>
+          <button id="download-tif" class="icon-button" data-icon="download" aria-label="下载结果 TIF" title="下载原尺寸无损 TIFF"></button>
+          <button id="recipe" class="icon-button" data-icon="file" aria-label="保存调整参数 JSON" title="保存调整参数 JSON"></button>
+          </div>
+        </div>
+      </aside>
+    </section>
+      </div>
+      </div>
+  </main>
+  <section id="layers-tray" class="layers-tray" aria-label="两个暂存图层" hidden>
+    <div id="layer-slots" class="layer-slots">
+      <div class="layer-slot" data-slot="0">
+        <button id="layer-preview-1" class="layer-thumbnail" aria-label="查看暂存图层 1" disabled><canvas id="layer-thumb-1"></canvas><span class="candidate-number">1</span></button>
+        <div class="layer-actions">
+          <button id="layer-save-1" class="icon-button" data-icon="save" data-keys="Shift 1" aria-label="暂存当前结果到图层 1" title="暂存当前结果到图层 1" disabled></button>
+          <button id="layer-clear-1" class="icon-button" data-icon="trash" aria-label="清除图层 1" title="清除图层 1" disabled></button>
+        </div>
+      </div>
+      <div class="layer-slot" data-slot="1">
+        <button id="layer-preview-2" class="layer-thumbnail" aria-label="查看暂存图层 2" disabled><canvas id="layer-thumb-2"></canvas><span class="candidate-number">2</span></button>
+        <div class="layer-actions">
+          <button id="layer-save-2" class="icon-button" data-icon="save" data-keys="Shift 2" aria-label="暂存当前结果到图层 2" title="暂存当前结果到图层 2" disabled></button>
+          <button id="layer-clear-2" class="icon-button" data-icon="trash" aria-label="清除图层 2" title="清除图层 2" disabled></button>
+        </div>
+      </div>
+    </div>
+    <div class="layer-tray-actions">
+      <button id="layer-undo" class="icon-button" data-icon="undo" aria-label="撤销最近的暂存或清除" title="撤销最近的暂存或清除" disabled></button>
+      <button id="layer-compose" class="icon-button primary" data-icon="merge" aria-label="合成两个图层" title="合成两个图层" disabled></button>
+    </div>
+  </section>
+  <div id="loading" class="loading" role="status" aria-label="处理中" hidden><span class="spinner"></span></div>
+  <div id="drop-overlay" class="drop-overlay" role="status" aria-label="松开图片，自动作为原图处理" hidden><span data-icon="import"></span></div>
+  <dialog id="inspector" aria-label="放大查看合图">
+    <div class="inspector-tools"><span id="inspector-number" class="inspector-number">1</span><div>
+      <button id="inspect-fit" class="icon-button" data-icon="fit" aria-label="预览适合窗口"></button>
+      <button id="inspect-native" class="icon-button" aria-label="预览原像素">1:1</button>
+      <button id="inspect-choose" class="icon-button primary" data-icon="check" aria-label="选定当前合图"></button>
+      <button id="inspect-close" class="icon-button" data-icon="close" aria-label="关闭放大查看"></button>
+    </div></div>
+    <div id="inspector-viewport" class="viewport"><div class="canvas-surface"><canvas id="inspector-canvas" aria-label="放大的模型合图"></canvas></div></div>
+  </dialog>
+  <dialog id="layer-dialog" aria-label="图层合成预览">
+    <div class="inspector-tools">
+      <div class="layer-preview-tabs" role="group" aria-label="查看图层或合成">
+        <button id="layer-view-1" class="icon-button" aria-label="预览图层 1" aria-pressed="false">1</button>
+        <button id="layer-view-2" class="icon-button" aria-label="预览图层 2" aria-pressed="false">2</button>
+        <button id="layer-view-merge" class="icon-button" data-icon="merge" aria-label="预览合成结果" aria-pressed="true"></button>
+      </div>
+      <div>
+        <button id="layer-fit" class="icon-button" data-icon="fit" aria-label="合成预览适合窗口" title="合成预览适合窗口"></button>
+        <button id="layer-native" class="icon-button" aria-label="合成预览原像素" title="合成预览原像素">1:1</button>
+        <button id="layer-close" class="icon-button" data-icon="close" aria-label="关闭图层预览" title="关闭图层预览"></button>
+      </div>
+    </div>
+    <div id="layer-viewport" class="viewport"><div id="layer-surface" class="canvas-surface"><canvas id="layer-canvas" aria-label="原尺寸图层合成结果"></canvas></div></div>
+    <div class="layer-footer">
+      <div id="layer-blending" class="layer-blending">
+        <div class="blend-modes" role="group" aria-label="合成方式">
+          <button id="blend-screen" class="icon-button active" data-icon="screen" aria-label="滤色" title="滤色，适合暗底荧光图" aria-pressed="true"></button>
+          <button id="blend-normal" class="icon-button" data-icon="normal" aria-label="正常叠加" title="正常叠加，图层 2 在上方" aria-pressed="false"></button>
+          <button id="blend-add" class="icon-button" data-icon="plus" aria-label="相加" title="相加，超过 255 的通道截断" aria-pressed="false"></button>
+          <button id="layer-swap" class="icon-button" data-icon="swap" aria-label="交换上下图层" title="交换上下图层" aria-pressed="false"></button>
+        </div>
+        <div class="layer-opacities">
+          <label class="layer-opacity"><span aria-hidden="true">1</span><input id="layer-opacity-1" type="range" min="0" max="100" value="100" aria-label="图层 1 不透明度"><output id="layer-opacity-value-1" for="layer-opacity-1">100%</output></label>
+          <label class="layer-opacity"><span aria-hidden="true">2</span><input id="layer-opacity-2" type="range" min="0" max="100" value="100" aria-label="图层 2 不透明度"><output id="layer-opacity-value-2" for="layer-opacity-2">100%</output></label>
+        </div>
+      </div>
+      <div class="layer-export">
+        <button id="layer-recipe" class="icon-button" data-icon="file" aria-label="保存图层合成参数" title="保存图层合成参数" disabled></button>
+        <button id="layer-download" class="icon-button" data-icon="download" aria-label="下载合成 PNG" title="下载原尺寸 PNG" disabled></button>
+        <button id="layer-download-tif" class="icon-button" data-icon="download" aria-label="下载合成 TIF" title="下载原尺寸无损 TIFF" disabled></button>
+        <button id="layer-edit" class="icon-button primary" data-icon="check" aria-label="将预览结果载入微调" title="将预览结果载入微调" disabled></button>
+      </div>
+    </div>
+    <p id="layer-status" class="sr-only" role="status" aria-live="polite"></p>
+    <div id="layer-error" class="layer-error" role="alert" hidden></div>
+  </dialog>
+  <div id="tooltip" role="tooltip" hidden></div>
+</body>
+</html>
