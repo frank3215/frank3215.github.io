@@ -9,6 +9,7 @@ const state = {api:connection.api,
 let importRevision = 0;
 let editTransaction=null;
 let pendingAutomaticApi=null;
+let activeImport=null;
 function automaticApiChanged(api){
   if(state.uploading||state.exporting){pendingAutomaticApi=api;return;}
   if(state.api===api)return;
@@ -115,7 +116,6 @@ function finishRender(pixels,revision){
   if(revision!==state.revision || !state.source)return;
   $("result-canvas").getContext("2d").putImageData(pixels,0,0);
   state.applied=revision;
-  markFolderProcessed();
   $("preview-status").textContent="已更新";
   setExports();
 }
@@ -208,23 +208,60 @@ async function upload(file,{entry=null}={}){
   if(file.size>40*1024*1024){error("请选择不超过 40 MB 的图片。");return false;}
   saveFolderEdit();
   if($("inspector").open)closeInspector();
-  const revision=++importRevision, api=state.api;
+  const revision=++importRevision,controller=new AbortController();
+  let api=state.api;
+  activeImport=controller;
+  const started=Date.now(),deadline=setTimeout(()=>controller.abort(new Error("导入已超过 2 分钟，请稍后重试，或改用内网服务。")),120000);
+  let phase="检查服务地址",transferred="",percent=null;
+  function progress(stage,loaded=0,total=0){
+    phase=({upload:"上传原图",waiting:"模型处理中",download:"接收图像"})[stage]||stage;
+    percent=total?Math.min(100,Math.round(loaded/total*100)):null;
+    const size=bytes=>bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/1024/1024).toFixed(2)} MB`;
+    transferred=loaded?`${size(loaded)}${total?" / "+size(total):""}`:"";
+    paintProgress();
+  }
+  function paintProgress(){
+    $("import-status").textContent=phase+(percent===null?"":` ${percent}%`);
+    const bar=$("import-progress");
+    if(percent===null)bar.removeAttribute("value");else bar.value=percent;
+    $("import-detail").textContent=[transferred,`${Math.floor((Date.now()-started)/1000)} 秒`].filter(Boolean).join(" · ");
+  }
+  const clock=setInterval(paintProgress,1000);
   state.uploading=true;clearTimeout(state.timer);state.revision++;setExports();
   hideTooltip();
   $("file-input").disabled=$("open-file").disabled=$("empty-upload").disabled=true;
   $("loading").hidden=false;$("edit-controls").disabled=true;
+  paintProgress();$("cancel-import").focus({preventScroll:true});
   for(const btn of [...$("candidates").children,...$("large-candidates").querySelectorAll("button")])btn.disabled=true;
   $("choose-original").disabled=$("back-to-gallery").disabled=true;
   $("gallery").setAttribute("aria-busy","true");
-  error();notice("处理中");
+  error();notice();
   let uploaded=null, sourceURL=null, success=false;
   try{
-    const form=new FormData();form.append("file",file);
+    api=await WorkbenchTransfer.abortable(connection.refresh(),controller.signal);
+    state.api=api;pendingAutomaticApi=null;$("server-url").value=api;
+    progress("无损压缩");
+    const prepared=await WorkbenchTransfer.prepare(file,controller.signal);
+    const form=new FormData();form.append("file",prepared.blob,file.name);
+    form.append("transport_encoding",prepared.encoding);
     if(entry)form.append("relative_path",entry.path);
-    uploaded=await (await request("/api/images",{method:"POST",body:form},api)).json();
-    const response=await request(uploaded.original_url,{},api);
-    sourceURL=URL.createObjectURL(await response.blob());
-    const image=new Image();image.src=sourceURL;await image.decode();
+    progress("upload");
+    try{
+      uploaded=await WorkbenchTransfer.request(api+"/api/images",{method:"POST",body:form,signal:controller.signal,progress});
+    }catch(exc){
+      if(controller.signal.aborted)throw exc;
+      progress("检查服务地址");
+      const latest=await WorkbenchTransfer.abortable(connection.refresh(),controller.signal);
+      if(latest===api)throw exc;
+      api=latest;state.api=api;pendingAutomaticApi=null;$("server-url").value=api;
+      progress("upload");
+      uploaded=await WorkbenchTransfer.request(api+"/api/images",{method:"POST",body:form,signal:controller.signal,progress});
+    }
+    progress("download");
+    const blob=await WorkbenchTransfer.request(api+uploaded.original_url,{type:"blob",signal:controller.signal,progress});
+    sourceURL=URL.createObjectURL(blob);
+    progress("显示候选");
+    const image=new Image();image.src=sourceURL;await WorkbenchTransfer.abortable(image.decode(),controller.signal);
     if(revision!==importRevision)return false;
     const oldSession=state.session;
     const original=$("original-canvas");original.width=image.naturalWidth;original.height=image.naturalHeight;
@@ -247,6 +284,7 @@ async function upload(file,{entry=null}={}){
     if(uploaded)request(`/api/images/${uploaded.session_id}`,{method:"DELETE"},api).catch(()=>{});
     if(state.source && state.candidate)scheduleRender();
   }finally{
+    clearTimeout(deadline);clearInterval(clock);if(activeImport===controller)activeImport=null;
     if(sourceURL)URL.revokeObjectURL(sourceURL);
     state.uploading=false;$("loading").hidden=true;
     $("file-input").disabled=$("open-file").disabled=$("empty-upload").disabled=false;$("file-input").value="";
@@ -337,6 +375,7 @@ async function download(format){
     const stem=session.filename.replace(/\.[^.]+$/,"");
     if(format==="recipe"){const recipe=await response.json();await saveWorkspaceBlob(new Blob([JSON.stringify(recipe,null,2)],{type:"application/json"}),stem+".recipe.json",session.relative_path);}
     else await saveWorkspaceBlob(await response.blob(),stem+"_adjusted."+format,session.relative_path);
+    markFolderProcessed(session);
     notice(format!=="recipe"?"已下载 · 已记录":"已保存参数");
     downloadFeedback("done");
   }catch(exc){error(exc.message);downloadFeedback("idle");}
@@ -363,7 +402,6 @@ $("auto-server").addEventListener("click",async()=>{
 });
 $("file-input").addEventListener("change",event=>upload(event.target.files[0]));
 $("open-file").addEventListener("click",()=>$("file-input").click());
-$("empty-upload").addEventListener("click",()=>$("file-input").click());
 let dragDepth=0;
 function isFileDrag(event){return Array.from(event.dataTransfer?.types || []).includes("Files");}
 function clearDrop(){dragDepth=0;$("empty").classList.remove("dragging");$("drop-overlay").hidden=true;}
@@ -389,6 +427,7 @@ document.addEventListener("drop",event=>{
 });
 window.addEventListener("blur",clearDrop);
 $("choose-original").addEventListener("click",()=>choose("original"));
+$("cancel-import").addEventListener("click",()=>activeImport?.abort(new Error("已取消导入")));
 $("back-to-gallery").addEventListener("click",showGallery);
 for(const [id,key] of [["brightness","b"],["contrast","c"]]){
   for(const input of [$(id),$(id+"-number")]){

@@ -237,6 +237,7 @@ async function exportLayerPreview(action){
         notice("已下载 · 已记录");
       }
     }
+    if(action!=="edit")markSavedLayer(recipe);
     canvas.width=canvas.height=1;
   }catch(exc){layerError(exc.message);}
   finally{ls.busy=false;refreshLayers();if($("layer-dialog").open)setLayerExportEnabled(ls.applied===ls.revision);}

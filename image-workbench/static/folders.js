@@ -1,31 +1,45 @@
 "use strict";
-const folderState={entries:[],index:-1,busy:false,output:null,treeOpen:readTreeOpen(),treeRows:new Map(),
+const folderState={entries:[],index:-1,busy:false,output:null,treeOpen:readTreeOpen(),hideMerged:readHideMerged(),treeRows:new Map(),
   treeActive:null,statuses:readFolderStatuses()};
 const folderImagePattern=/\.(png|jpe?g|webp|tiff?)$/i;
 const folderCollator=new Intl.Collator("zh-CN",{numeric:true,sensitivity:"base"});
 const folderStatusLabels={pending:"未处理",processed:"仅处理",merged:"已合图"};
-const folderStatusDetails={pending:"未处理",processed:"已处理，未参与合图",merged:"已处理，已参与合图"};
+const folderStatusDetails={pending:"尚未显式保存图片或参数",processed:"已保存图片或参数，未参与合图",merged:"已处理，已参与合图"};
 
 function readTreeOpen(){
   try{return localStorage.getItem("image-workbench-tree-open")!=="false";}catch{return true;}
 }
+function readHideMerged(){
+  try{return localStorage.getItem("image-workbench-hide-merged")==="true";}catch{return false;}
+}
+function toggleHideMerged(){
+  folderState.hideMerged=!folderState.hideMerged;
+  try{localStorage.setItem("image-workbench-hide-merged",String(folderState.hideMerged));}catch{}
+  refreshFolder();
+}
 function toggleFolderTree(){
   folderState.treeOpen=!folderState.treeOpen;
   try{localStorage.setItem("image-workbench-tree-open",String(folderState.treeOpen));}catch{}
-  refreshFolder();requestAnimationFrame(()=>layoutContext(ui.viewer));
+  refreshFolder();requestAnimationFrame(()=>{
+    layoutContext(ui.viewer);
+    if(folderState.treeOpen&&innerWidth<=760&&$("folder-tree-dock").getBoundingClientRect().top<152)
+      $("folder-tree-dock").scrollIntoView({block:"start",behavior:"instant"});
+  });
 }
 function readFolderStatuses(){
   try{
     const saved=JSON.parse(localStorage.getItem("image-workbench-file-status")||"null");
-    if(saved?.version!==1||!saved.items||typeof saved.items!=="object")return new Map();
+    if(![1,2].includes(saved?.version)||!saved.items||typeof saved.items!=="object")return new Map();
     return new Map(Object.entries(saved.items).filter(([key,value])=>typeof key==="string"&&
-      value&&value.processed===true&&typeof value.merged==="boolean"&&typeof value.source_sha256==="string"));
+      value&&typeof value.merged==="boolean"&&typeof value.source_sha256==="string")
+      .map(([key,value])=>[key,{...value,processed:saved.version===2&&value.processed===true}])
+      .filter(([,value])=>value.processed||value.merged));
   }catch{return new Map();}
 }
 function persistFolderStatuses(){
   const recent=[...folderState.statuses.entries()].sort((a,b)=>(b[1].updated_at||0)-(a[1].updated_at||0)).slice(0,2000);
   folderState.statuses=new Map(recent);
-  try{localStorage.setItem("image-workbench-file-status",JSON.stringify({version:1,items:Object.fromEntries(recent)}));}catch{}
+  try{localStorage.setItem("image-workbench-file-status",JSON.stringify({version:2,items:Object.fromEntries(recent)}));}catch{}
 }
 function folderEntryStatus(entry){
   const saved=folderState.statuses.get(entry.key);
@@ -45,14 +59,20 @@ function setFolderFileStatus(key,sourceSha,merged=false){
   if((entry?.source_sha256&&entry.source_sha256!==sourceSha)||
     (previous&&previous.source_sha256!==sourceSha))return;
   const nextMerged=merged||!!previous?.merged;
-  if(previous?.processed&&previous.merged===nextMerged)return;
-  folderState.statuses.set(key,{processed:true,merged:nextMerged,source_sha256:sourceSha,updated_at:Date.now()});
+  const nextProcessed=!merged||!!previous?.processed;
+  if(previous&&previous.processed===nextProcessed&&previous.merged===nextMerged)return;
+  folderState.statuses.set(key,{processed:nextProcessed,merged:nextMerged,source_sha256:sourceSha,updated_at:Date.now()});
   persistFolderStatuses();refreshFolder();
 }
-function markFolderProcessed(){
-  const entry=state.session?.folderEntry;
-  if(entry&&state.candidate&&!state.session.local)
-    setFolderFileStatus(entry.key,state.session.source_sha256);
+function markFolderProcessed(session){
+  const entry=session?.folderEntry;
+  if(entry&&!session.local)setFolderFileStatus(entry.key,session.source_sha256);
+}
+function markSavedLayer(recipe){
+  if(!recipe)return;
+  const key=recipe.folder_file_key||folderState.entries.find(entry=>entry.path===recipe.relative_path&&
+    entry.source_sha256===recipe.source_sha256)?.key;
+  if(key)setFolderFileStatus(key,recipe.source_sha256);
 }
 function markFolderMerged(slots,opacity){
   const seen=new Set();
@@ -122,6 +142,7 @@ function buildFolderTree(){
 function refreshFolderTree(busy){
   const available=!!folderState.entries.length,opened=available&&folderState.treeOpen;
   $("folder-tree-dock").hidden=!available;
+  $("folder-tree-edge").hidden=!available;
   $("folder-tree-dock").classList.toggle("is-minimized",!opened);
   $("folder-tree-pane").hidden=!opened;
   $("folder-body").classList.toggle("has-tree",available);
@@ -129,11 +150,13 @@ function refreshFolderTree(busy){
   $("toggle-folder-tree").setAttribute("aria-expanded",String(opened));
   $("folder-tree-edge").setAttribute("aria-expanded",String(opened));
   const edgeLabel=opened?"收起":"展开";
-  $("folder-tree-edge").dataset.caption=edgeLabel;
+  $("folder-tree-edge").removeAttribute("data-caption");
+  $("folder-tree-edge").classList.remove("has-caption");
   $("folder-tree-edge").title=edgeLabel+"图片树";
   $("folder-tree-edge").setAttribute("aria-label",edgeLabel+"图片树");
   paintIcon($("folder-tree-edge"),opened?"triangle-left":"triangle-right");
   $("folder-tree").setAttribute("aria-busy",String(busy));
+  $("hide-merged-files").setAttribute("aria-pressed",String(folderState.hideMerged));
   for(const [index,{item,row,badge}] of folderState.treeRows){
     const entry=folderState.entries[index],status=folderEntryStatus(entry),selected=index===folderState.index;
     if(badge.dataset.status!==status){
@@ -141,9 +164,9 @@ function refreshFolderTree(busy){
       item.setAttribute("aria-label",`${entry.file.name}，${folderStatusDetails[status]}`);
       row.title=`${entry.path} · ${folderStatusDetails[status]}`;
     }
+    item.hidden=folderState.hideMerged&&status==="merged";
     item.setAttribute("aria-selected",String(selected));item.setAttribute("aria-disabled",String(busy));row.disabled=busy;
-    item.tabIndex=selected?0:-1;
-    if(selected&&folderState.treeActive!==entry.key){
+    if(selected&&!item.hidden&&folderState.treeActive!==entry.key){
       for(let parent=item.parentElement?.closest("[role=treeitem]");parent;parent=parent.parentElement?.closest("[role=treeitem]"))
         setTreeExpanded(parent,true);
       folderState.treeActive=entry.key;
@@ -151,14 +174,25 @@ function refreshFolderTree(busy){
   }
   if(folderState.index<0){
     folderState.treeActive=null;
-    $("folder-tree").querySelector("[role=treeitem]")?.setAttribute("tabindex","0");
   }
+  const tree=$("folder-tree"),items=[...tree.querySelectorAll("[role=treeitem]")];
+  for(const branch of [...tree.querySelectorAll("[data-tree-folder]")].reverse())
+    branch.hidden=![...branch.querySelectorAll("[data-entry-index]")].some(item=>!item.hidden);
+  $("folder-tree-empty").hidden=!available||[...folderState.treeRows.values()].some(({item})=>!item.hidden);
+  const focused=document.activeElement;
+  if(opened&&tree.contains(focused)&&focused.closest("[hidden]"))
+    $("hide-merged-files").focus({preventScroll:true});
+  const visible=items.filter(item=>!item.closest("[hidden]"));
+  const active=visible.find(item=>item===document.activeElement)||
+    visible.find(item=>item.getAttribute("aria-selected")==="true")||
+    visible.find(item=>item.tabIndex===0)||visible[0];
+  for(const item of items)item.tabIndex=item===active?0:-1;
 }
 
 function refreshFolder(){
   const folder=folderState,busy=folder.busy||state.uploading||state.exporting;
   folder.index=folder.entries.indexOf(state.session?.folderEntry);
-  $("open-folder").disabled=$("folder-input").disabled=busy;
+  $("open-folder").disabled=$("folder-input").disabled=$("empty-upload").disabled=busy;
   $("folder-toolbar").hidden=!folder.entries.length;
   $("folder-select").disabled=busy;
   $("folder-previous").disabled=busy||folder.index<=0;
@@ -254,6 +288,7 @@ async function saveWorkspaceBlob(blob,name,relativePath=null){
   }catch(exc){throw new Error(`保存到文件夹失败：${exc.message} 可点击「下载模式」后重试。`);}
 }
 $("open-folder").addEventListener("click",()=>$("folder-input").click());
+$("empty-upload").addEventListener("click",()=>$("folder-input").click());
 $("folder-input").addEventListener("change",async event=>{
   const files=Array.from(event.target.files);
   try{await openFolderFiles(files);}finally{event.target.value="";}
@@ -265,6 +300,7 @@ $("choose-output-folder").addEventListener("click",chooseOutputFolder);
 $("use-downloads").addEventListener("click",()=>{folderState.output=null;refreshFolder();});
 $("toggle-folder-tree").addEventListener("click",toggleFolderTree);
 $("folder-tree-edge").addEventListener("click",toggleFolderTree);
+$("hide-merged-files").addEventListener("click",toggleHideMerged);
 for(const [id,expanded] of [["expand-folder-tree",true],["collapse-folder-tree",false]])
   $(id).addEventListener("click",()=>{
     for(const item of $("folder-tree").querySelectorAll("[data-tree-folder]"))setTreeExpanded(item,expanded);
@@ -286,7 +322,7 @@ $("folder-tree").addEventListener("keydown",event=>{
   }
   if(event.key==="ArrowRight"){
     if(item.getAttribute("aria-expanded")==="false")setTreeExpanded(item,true);
-    else target=item.querySelector(":scope > [role=group] > [role=treeitem]");
+    else target=item.querySelector(":scope > [role=group] > [role=treeitem]:not([hidden])");
   }
   if(event.key==="Enter"||event.key===" ")item.querySelector(":scope > button").click();
   if(target){

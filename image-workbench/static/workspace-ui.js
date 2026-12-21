@@ -38,7 +38,7 @@ const buttonCaptions={
   "open-file":"导入图片","open-layers":"图层","server-settings-toggle":"服务设置","connect-server":"连接","auto-server":"自动连接",
   "open-folder":"打开文件夹","folder-previous":"上一张","folder-next":"下一张",
   "choose-output-folder":"保存位置","use-downloads":"下载模式",
-  "toggle-folder-tree":"图片树","folder-tree-edge":"收起","expand-folder-tree":"展开","collapse-folder-tree":"收起",
+  "toggle-folder-tree":"图片树",
   "dismiss-error":"关闭","empty-upload":"导入图片","choose-original":"使用原图","back-to-gallery":"选合图",
   "compare-toggle":"单双图","peek-original":"看原图","peek-base":"微调前","direct-adjust":"图上调亮",
   "zoom-out":"缩小","zoom-level":"缩放","zoom-in":"放大","fit":"适合窗口","native":"原像素",

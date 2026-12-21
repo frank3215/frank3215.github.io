@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./static/style.css">
   <script src="./static/deployment-config.js" defer></script>
   <script src="./static/connection.js" defer></script>
+  <script src="./static/transfer.js" defer></script>
   <script src="./static/app.js" defer></script>
   <script src="./static/workspace-ui.js" defer></script>
   <script src="./static/compositor.js" defer></script>
@@ -17,9 +18,9 @@
 <body>
   <header class="topbar">
     <div class="document-tools">
-      <button id="open-file" class="icon-button import-button" data-icon="import" data-keys="Ctrl O" aria-label="导入图片" title="导入图片"></button>
-      <button id="open-folder" class="icon-button" data-icon="folder" aria-label="打开本地文件夹" title="打开本地文件夹"></button>
+      <button id="open-folder" class="icon-button import-button" data-icon="folder" aria-label="打开本地文件夹" title="打开本地文件夹"></button>
       <button id="open-layers" class="icon-button" data-icon="layers" data-keys="L" aria-label="暂存图层与合成" title="暂存图层与合成" aria-expanded="false" aria-controls="layers-tray"></button>
+      <button id="open-file" class="icon-button" data-icon="import" data-keys="Ctrl O" aria-label="导入图片" title="导入图片"></button>
     </div>
     <input id="file-input" class="sr-only" type="file" aria-label="导入图片" accept="image/png,image/jpeg,image/webp,image/tiff,.tif,.tiff" tabindex="-1">
     <input id="folder-input" class="sr-only" type="file" aria-label="选择本地图片文件夹" webkitdirectory multiple tabindex="-1">
@@ -58,13 +59,15 @@
           <button id="expand-folder-tree" class="icon-button" data-icon="plus" aria-label="展开全部文件夹" title="展开全部文件夹"></button>
           <button id="collapse-folder-tree" class="icon-button" data-icon="minus" aria-label="收起全部文件夹" title="收起全部文件夹"></button>
         </div></div>
+        <button id="hide-merged-files" class="icon-button folder-tree-filter" data-icon="eye" data-caption="隐藏已合图" aria-label="隐藏已合图的文件" title="隐藏已合图的文件" aria-pressed="false" aria-controls="folder-tree"></button>
         <ul id="folder-tree" class="folder-tree" role="tree" aria-label="本地图片树"></ul>
+        <p id="folder-tree-empty" class="folder-tree-empty" role="status" hidden>没有待合图图片</p>
       </aside>
-      <button id="folder-tree-edge" class="folder-tree-edge" data-icon="triangle-left" data-caption="收起" aria-label="收起图片树" title="收起图片树" aria-expanded="true" aria-controls="folder-tree-pane"></button>
+      <button id="folder-tree-edge" class="folder-tree-edge" data-icon="triangle-left" aria-label="收起图片树" title="收起图片树" aria-expanded="true" aria-controls="folder-tree-pane" hidden></button>
       </div>
       <div class="workbench-body">
-    <section id="empty" class="empty-state" aria-label="拖入图片，自动处理">
-      <button id="empty-upload" class="empty-upload" data-icon="import" aria-label="拖入或选择图片" title="拖入或选择图片"></button>
+    <section id="empty" class="empty-state" aria-label="打开图片文件夹开始合图">
+      <button id="empty-upload" class="empty-upload" data-icon="folder" aria-label="打开本地文件夹" title="打开本地文件夹"></button>
     </section>
     <section id="gallery" class="gallery-section" aria-label="选择合图" tabindex="-1" hidden>
       <div class="gallery-tools"><button id="choose-original" class="icon-button" data-icon="image" data-keys="0" aria-label="从原图开始微调" title="从原图开始微调"></button></div>
@@ -144,7 +147,15 @@
       <button id="layer-compose" class="icon-button primary" data-icon="merge" aria-label="合成两个图层" title="合成两个图层" disabled></button>
     </div>
   </section>
-  <div id="loading" class="loading" role="status" aria-label="处理中" hidden><span class="spinner"></span></div>
+  <div id="loading" class="loading" aria-label="导入图片" hidden>
+    <div class="loading-card">
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="import-status" role="status" aria-live="polite">准备导入</span>
+      <progress id="import-progress" max="100" aria-label="传输进度"></progress>
+      <span id="import-detail" class="import-detail"></span>
+      <button id="cancel-import" class="icon-button" data-icon="close" data-caption="取消" aria-label="取消导入" title="取消导入"></button>
+    </div>
+  </div>
   <div id="drop-overlay" class="drop-overlay" role="status" aria-label="松开图片，自动作为原图处理" hidden><span data-icon="import"></span></div>
   <dialog id="inspector" aria-label="放大查看合图">
     <div class="inspector-tools"><span id="inspector-number" class="inspector-number">1</span><div>
